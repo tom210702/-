@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>POP MORSE - モールス信号ゲーム</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Noto+Sans+JP:wght@700;900&display=swap');
+
+        body {
+            font-family: 'Fredoka One', 'Noto Sans JP', sans-serif;
+            background-color: #f0f4f8;
+            background-image: radial-gradient(#d1d5db 2px, transparent 2px);
+            background-size: 20px 20px;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* ネオブルータリズムUI */
+        .pop-border { border: 4px solid #111827; }
+        .pop-shadow { box-shadow: 4px 4px 0px 0px #111827; transition: all 0.1s ease; }
+        .pop-shadow-active:active, .is-pressed {
+            box-shadow: 0px 0px 0px 0px #111827 !important;
+            transform: translate(4px, 4px);
+        }
+
+        .text-stroke {
+            color: white;
+            text-shadow: 
+                -2px -2px 0 #111827,  
+                 2px -2px 0 #111827,
+                -2px  2px 0 #111827,
+                 2px  2px 0 #111827,
+                 3px  3px 0 #111827;
+        }
+
+        /* アニメーション */
+        @keyframes idleBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+        .animate-idle { animation: idleBounce 1s ease-in-out infinite; }
+        
+        @keyframes enemyIdle { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-4px) scale(1.02); } }
+        .animate-enemy-idle { animation: enemyIdle 1.5s ease-in-out infinite; }
+
+        @keyframes attackThrust { 0% { transform: translateX(0) rotate(0deg); } 20% { transform: translateX(15px) rotate(5deg); } 100% { transform: translateX(0) rotate(0deg); } }
+        .animate-attack { animation: attackThrust 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+
+        @keyframes enemyAttack {
+            0% { transform: translateX(0) translateY(0) rotate(0deg); }
+            30% { transform: translateX(20px) translateY(-20px) rotate(15deg); }
+            60% { transform: translateX(-160px) translateY(10px) rotate(-15deg) scale(1.2); }
+            100% { transform: translateX(0) translateY(0) rotate(0deg); }
+        }
+        .animate-enemy-attack { animation: enemyAttack 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+
+        @keyframes bamEffect {
+            0% { transform: scale(0) rotate(-20deg); opacity: 1; }
+            40% { transform: scale(1.2) rotate(10deg); opacity: 1; }
+            100% { transform: scale(1.5) rotate(20deg); opacity: 0; }
+        }
+        .animate-bam { animation: bamEffect 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        @keyframes playerDamage {
+            0% { transform: translateX(0) rotate(0deg); filter: brightness(1) hue-rotate(0deg); }
+            20% { transform: translateX(-15px) rotate(-10deg); filter: brightness(0.7) hue-rotate(-50deg); }
+            80% { transform: translateX(5px) rotate(5deg); filter: brightness(0.7) hue-rotate(-50deg); }
+            100% { transform: translateX(0) rotate(0deg); filter: brightness(1) hue-rotate(0deg); }
+        }
+        .animate-player-damage { animation: playerDamage 0.4s ease-out; }
+
+        @keyframes defeatFly { 0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; } 100% { transform: translate(100px, -100px) rotate(45deg) scale(0); opacity: 0; } }
+        .animate-defeat { animation: defeatFly 0.4s ease-in forwards; }
+
+        @keyframes spawnIn { 0% { transform: translateX(100px); opacity: 0; } 100% { transform: translateX(0); opacity: 1; } }
+        .animate-spawn { animation: spawnIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        @keyframes shootWave { 0% { transform: translateX(0) scale(0.5); opacity: 1; } 100% { transform: translateX(200px) scale(1.5); opacity: 0; } }
+
+        @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 70% { transform: scale(1.2); } 100% { transform: scale(1); opacity: 1; } }
+        .animate-pop-in { animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+        .animate-shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+
+        @keyframes morphShape { 0% { transform: scale(1); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
+        .animate-morph { animation: morphShape 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+
+        @keyframes floatUpTime { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-40px) scale(1.5); opacity: 0; } }
+        .animate-time-effect { animation: floatUpTime 0.8s ease-out forwards; }
+
+        .signal-dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background-color: #111827; margin: 0 3px; transition: all 0.15s ease-out; }
+        .signal-dash { display: inline-block; width: 40px; height: 16px; border-radius: 8px; background-color: #111827; margin: 0 3px; transition: all 0.15s ease-out; }
+
+        .modal-bg { background-color: rgba(17, 24, 39, 0.85); backdrop-filter: blur(4px); }
+        .overflow-visible { overflow: visible; }
+        
+        .spinner { border: 4px solid rgba(0, 0, 0, 0.1); width: 36px; height: 36px; border-radius: 50%; border-left-color: #ec4899; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col items-center justify-between py-4 px-4 overflow-hidden relative">
+
+    <!-- ヘッダー -->
+    <header class="w-full max-w-lg flex justify-between items-center bg-white pop-border pop-shadow rounded-2xl p-2 sm:p-3 z-10 shrink-0 relative">
+        <div class="flex items-center gap-2">
+            <button id="backBtn" class="bg-white pop-border rounded-xl w-10 h-10 flex items-center justify-center text-xl font-black hover:bg-gray-100 pop-shadow-active hidden">
+                ←
+            </button>
+            <div class="bg-yellow-400 pop-border rounded-full w-10 h-10 flex items-center justify-center text-sm font-black hidden sm:flex">
+                P/M
+            </div>
+            <div class="ml-1 sm:ml-0">
+                <h1 class="text-base sm:text-xl font-black leading-tight text-gray-900 tracking-tighter sm:tracking-normal">POP MORSE</h1>
+                <p id="levelDisplay" class="text-[10px] sm:text-xs font-bold text-gray-500">STREET SIGNAL</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <div id="timeContainer" class="text-center mr-1 sm:mr-2 hidden relative">
+                <p class="text-[10px] sm:text-xs font-bold text-gray-500">TIME</p>
+                <p id="timeDisplay" class="text-xl sm:text-2xl font-black text-cyan-500 leading-none transition-colors">60</p>
+            </div>
+            <div class="text-center mr-1">
+                <p class="text-[10px] sm:text-xs font-bold text-gray-500">SCORE</p>
+                <p id="scoreDisplay" class="text-xl sm:text-2xl font-black text-pink-500 leading-none">0</p>
+            </div>
+            <button id="bgmBtn" class="bg-green-400 pop-border pop-shadow rounded-xl w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center text-sm sm:text-xl hover:bg-green-300 pop-shadow-active transition-colors">
+                🎵
+            </button>
+            <button id="helpBtn" class="bg-cyan-400 pop-border pop-shadow rounded-xl w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center text-sm sm:text-xl font-black hover:bg-cyan-300 pop-shadow-active">
+                ?
+            </button>
+        </div>
+    </header>
+
+    <!-- メインディスプレイ (バトル画面) -->
+    <main class="w-full max-w-lg flex-1 flex flex-col items-center gap-4 my-4 h-full relative">
+        <div id="displayArea" class="w-full bg-white pop-border pop-shadow rounded-3xl p-4 flex flex-col relative overflow-hidden transition-colors duration-200 flex-1 min-h-[260px]">
+            
+            <div id="comboDisplay" class="absolute top-4 left-4 text-pink-500 font-black text-base sm:text-lg opacity-0 transition-opacity z-20">
+                COMBO x<span id="comboCount">0</span>
+            </div>
+
+            <!-- 単語・文章用の表示 -->
+            <div id="wordDisplayContainer" class="w-full text-center z-10 hidden mt-2">
+                <div id="targetJp" class="text-sm sm:text-base font-black text-gray-600 mb-1"></div>
+                <div id="targetWord" class="text-sm sm:text-base font-black text-gray-400 tracking-widest flex-wrap justify-center w-full px-2 leading-tight"></div>
+            </div>
+
+            <!-- 現在のターゲット文字とヒント -->
+            <div id="targetCharContainer" class="flex flex-col items-center justify-center w-full z-10 mt-auto mb-auto pb-14 sm:pb-16 cursor-pointer relative">
+                <div id="replayBadge" class="absolute -top-8 bg-cyan-400 text-white text-[10px] font-bold px-3 py-1 rounded-full pop-border pop-shadow hidden animate-bounce z-30">🔊 REPLAY</div>
+                <div id="targetChar" class="text-6xl sm:text-8xl font-black text-stroke leading-none animate-pop-in">A</div>
+                <div id="hintSignal" class="flex items-center h-6 mt-1 sm:mt-2 opacity-50"></div>
+            </div>
+
+            <!-- キャラクター配置エリア -->
+            <div class="absolute bottom-4 left-0 w-full flex justify-between items-end px-4 sm:px-6 z-20 pointer-events-none">
+                <!-- プレイヤー (ストリートキッズ) -->
+                <div id="playerChar" class="relative w-20 h-28 sm:w-24 sm:h-32 animate-idle z-20 origin-bottom">
+                    <svg viewBox="0 0 100 130" class="w-full h-full overflow-visible">
+                        <defs>
+                            <linearGradient id="skinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#fff7ed" /><stop offset="100%" stop-color="#fed7aa" />
+                            </linearGradient>
+                            <linearGradient id="clothGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#67e8f9" /><stop offset="100%" stop-color="#06b6d4" />
+                            </linearGradient>
+                        </defs>
+                        <!-- 後ろの足 -->
+                        <rect x="55" y="100" width="15" height="15" rx="5" fill="#111827" />
+                        <ellipse cx="62" cy="115" rx="15" ry="10" fill="#f472b6" stroke="#111827" stroke-width="4" />
+                        <!-- 体 -->
+                        <path d="M 35 70 C 35 60, 65 60, 65 70 L 70 100 C 70 105, 30 105, 30 100 Z" fill="url(#clothGrad)" stroke="#111827" stroke-width="4" stroke-linejoin="round"/>
+                        <!-- 前の足 -->
+                        <rect x="30" y="100" width="15" height="15" rx="5" fill="#111827" />
+                        <ellipse cx="37" cy="118" rx="18" ry="12" fill="#f472b6" stroke="#111827" stroke-width="4" />
+                        <!-- 腕（後ろ） -->
+                        <path d="M 65 75 L 80 90" stroke="#111827" stroke-width="12" stroke-linecap="round" />
+                        <path d="M 65 75 L 80 90" stroke="url(#clothGrad)" stroke-width="6" stroke-linecap="round" />
+                        <!-- 頭 -->
+                        <circle cx="50" cy="45" r="30" fill="url(#skinGrad)" stroke="#111827" stroke-width="4" />
+                        <!-- 目・顔 -->
+                        <path d="M 40 45 Q 45 40 50 45" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round"/>
+                        <circle cx="65" cy="45" r="3" fill="#111827" />
+                        <path d="M 55 55 Q 60 60 65 55" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
+                        <!-- キャップ -->
+                        <path d="M 20 35 C 20 10, 80 10, 80 35 Z" fill="#f472b6" stroke="#111827" stroke-width="4" stroke-linejoin="round"/>
+                        <path d="M 15 35 L 40 35" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+                        <!-- ヘッドホン -->
+                        <circle cx="50" cy="45" r="35" fill="none" stroke="#111827" stroke-width="4" clip-path="url(#cut-top)" />
+                        <rect x="15" y="35" width="15" height="25" rx="5" fill="#111827" />
+                        <!-- 腕（前） -->
+                        <path d="M 35 80 L 55 95" stroke="#111827" stroke-width="12" stroke-linecap="round" />
+                        <path d="M 35 80 L 55 95" stroke="url(#clothGrad)" stroke-width="6" stroke-linecap="round" />
+                        <circle cx="55" cy="95" r="8" fill="url(#skinGrad)" stroke="#111827" stroke-width="4" />
+                    </svg>
+                    <div id="projectileContainer" class="absolute top-1/2 left-full w-full h-full pointer-events-none"></div>
+                </div>
+
+                <!-- 敵キャラクター -->
+                <div id="enemyContainer" class="relative w-24 h-28 sm:w-28 sm:h-32 animate-enemy-idle z-10 origin-bottom animate-spawn flex flex-col items-center">
+                    <div id="enemySvg" class="w-full h-full"></div>
+                </div>
+            </div>
+            
+            <!-- 背景 -->
+            <div class="absolute bottom-4 left-4 right-4 h-2 bg-gray-200 rounded-full z-0 pointer-events-none"></div>
+            <div class="absolute bottom-6 left-1/4 w-12 h-4 border-2 border-gray-300 transform -skew-x-12 z-0 pointer-events-none"></div>
+            <div class="absolute bottom-10 right-1/4 text-xl sm:text-2xl font-black text-gray-200 transform -rotate-12 z-0 pointer-events-none">POP!</div>
+        </div>
+
+        <div class="w-full h-14 sm:h-20 bg-gray-200 pop-border rounded-2xl flex items-center justify-center px-4 overflow-hidden shrink-0">
+            <div id="userInput" class="flex items-center h-12 transition-all">
+                <span class="text-gray-400 font-bold" id="waitingText">Waiting...</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- コントローラー -->
+    <footer class="w-full max-w-lg flex flex-col items-center gap-2 sm:gap-3 z-10 shrink-0 pb-1 sm:pb-2">
+        <p class="text-xs font-bold text-gray-500 bg-white px-3 py-1 rounded-full pop-border">
+            SPACE KEY or TAP
+        </p>
+        <button id="tapBtn" class="w-full h-24 sm:h-32 bg-pink-500 pop-border pop-shadow rounded-3xl flex items-center justify-center relative overflow-hidden group cursor-pointer transition-colors duration-100">
+            <div class="absolute inset-0 bg-white opacity-0 group-hover:opacity-10 transition-opacity pointer-events-none"></div>
+            <span class="text-4xl sm:text-5xl font-black text-stroke pointer-events-none">TAP</span>
+            <div class="absolute top-2 left-2 right-2 h-4 sm:h-5 bg-white opacity-30 rounded-full pointer-events-none"></div>
+        </button>
+    </footer>
+
+    <!-- チートシート -->
+    <div id="cheatSheet" class="fixed inset-0 modal-bg z-[80] flex items-center justify-center p-4 hidden opacity-0 transition-opacity">
+        <div class="bg-white pop-border pop-shadow rounded-3xl w-full max-w-lg max-h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center p-4 border-b-4 border-gray-900">
+                <h2 class="text-2xl font-black">MORSE CODE</h2>
+                <button id="closeHelpBtn" class="bg-yellow-400 pop-border rounded-xl w-10 h-10 flex items-center justify-center font-black pop-shadow-active">X</button>
+            </div>
+            <div class="p-4 overflow-y-auto grid grid-cols-2 gap-x-2 gap-y-2 text-sm font-bold" id="dictionaryList"></div>
+        </div>
+    </div>
+
+    <!-- スタート＆モード選択オーバーレイ -->
+    <div id="startOverlay" class="fixed inset-0 modal-bg z-[60] flex items-center justify-center p-4 transition-opacity">
+        <div class="bg-yellow-400 pop-border pop-shadow rounded-3xl p-5 sm:p-6 flex flex-col items-center text-center max-w-sm w-full">
+            <h2 class="text-3xl sm:text-4xl font-black text-stroke mb-2">MODE & LEVEL</h2>
+            <p class="font-bold mb-4 text-xs sm:text-sm text-gray-800">音声を有効にしてスタート</p>
+
+            <div class="flex w-full bg-yellow-300 rounded-xl p-1 mb-4 pop-border">
+                <button id="modeEndlessBtn" class="flex-1 py-2 px-1 font-black rounded-lg bg-white pop-shadow border-2 border-gray-900 text-[10px] sm:text-xs transition-all duration-200 leading-tight">
+                    ENDLESS
+                </button>
+                <button id="modeTimeBtn" class="flex-1 py-2 px-1 font-black rounded-lg text-yellow-700 hover:bg-yellow-200 text-[10px] sm:text-xs border-2 border-transparent transition-all duration-200 leading-tight">
+                    TIME ATTACK
+                </button>
+                <button id="modeListenBtn" class="flex-1 py-2 px-1 font-black rounded-lg text-yellow-700 hover:bg-yellow-200 text-[10px] sm:text-xs border-2 border-transparent transition-all duration-200 leading-tight">
+                    LISTEN
+                </button>
+            </div>
+            
+            <div id="loadingUI" class="hidden flex-col items-center mb-4">
+                <div class="spinner mb-2"></div>
+                <p class="text-sm font-bold text-gray-800">Loading Beat...</p>
+            </div>
+
+            <div id="levelButtons" class="flex flex-col gap-3 w-full">
+                <button id="btnLv1" class="level-btn bg-white text-gray-900 font-black text-lg sm:text-xl py-3 px-6 rounded-2xl pop-border pop-shadow-active hover:bg-gray-100" data-level="1">
+                    Lv.1 : 1文字
+                </button>
+                <button id="btnLv2" class="level-btn bg-cyan-400 text-white font-black text-lg sm:text-xl py-3 px-6 rounded-2xl pop-border pop-shadow-active text-stroke hover:bg-cyan-300" data-level="2">
+                    Lv.2 : 単語
+                </button>
+                <button id="btnLv3" class="level-btn bg-pink-500 text-white font-black text-lg sm:text-xl py-3 px-6 rounded-2xl pop-border pop-shadow-active text-stroke hover:bg-pink-400" data-level="3">
+                    Lv.3 : 文章
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- リザルト画面オーバーレイ (タイムアタック専用) -->
+    <div id="resultOverlay" class="fixed inset-0 modal-bg z-[70] flex items-center justify-center p-4 hidden">
+        <div class="bg-white pop-border pop-shadow rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center max-w-sm w-full animate-pop-in">
+            <h2 class="text-4xl font-black text-stroke text-pink-500 mb-2">TIME UP!</h2>
+            
+            <div class="w-full bg-gray-100 rounded-2xl p-4 my-4 pop-border">
+                <p class="text-sm font-bold text-gray-500">FINAL SCORE</p>
+                <p id="resultScore" class="text-5xl font-black text-gray-900 mb-2">0</p>
+                <div class="w-16 h-1 bg-gray-300 mx-auto my-2 rounded"></div>
+                <p class="text-xs font-bold text-gray-500">MAX COMBO</p>
+                <p id="resultCombo" class="text-3xl font-black text-pink-500">0</p>
+            </div>
+            
+            <button id="resultTitleBtn" class="bg-yellow-400 text-gray-900 font-black text-xl py-4 px-8 rounded-2xl pop-border pop-shadow-active hover:bg-yellow-300 w-full mt-2">
+                BACK TO TITLE
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- BGMジェネレーター (Web Audio API) ---
+        let audioCtx, toneOsc, toneGain;
+        let enemyToneOsc, enemyToneGain;
+        let bgmSource, bgmGainNode;
+        let isBgmOn = true;
+        let isAudioInitialized = false;
+
+        async function createBGMBuffer(ctx) {
+            const bpm = 85;
+            const beatsPerBar = 4;
+            const barDuration = (60 / bpm) * beatsPerBar;
+            const sampleRate = ctx.sampleRate;
+            const offlineCtx = new OfflineAudioContext(1, sampleRate * barDuration, sampleRate);
+            const noiseBuffer = offlineCtx.createBuffer(1, sampleRate * 0.5, sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < noiseBuffer.length; i++) { output[i] = Math.random() * 2 - 1; }
+
+            function addKick(time) {
+                const osc = offlineCtx.createOscillator();
+                const gain = offlineCtx.createGain();
+                osc.connect(gain); gain.connect(offlineCtx.destination);
+                osc.frequency.setValueAtTime(120, time);
+                osc.frequency.exponentialRampToValueAtTime(30, time + 0.1);
+                gain.gain.setValueAtTime(0.8, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.3);
+                osc.start(time); osc.stop(time + 0.3);
+            }
+            function addSnare(time) {
+                const noiseSrc = offlineCtx.createBufferSource();
+                noiseSrc.buffer = noiseBuffer;
+                const filter = offlineCtx.createBiquadFilter();
+                filter.type = 'bandpass'; filter.frequency.value = 1200;
+                const gain = offlineCtx.createGain();
+                noiseSrc.connect(filter); filter.connect(gain); gain.connect(offlineCtx.destination);
+                gain.gain.setValueAtTime(0.5, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.2);
+                noiseSrc.start(time);
+                
+                const osc = offlineCtx.createOscillator();
+                const oscGain = offlineCtx.createGain();
+                osc.connect(oscGain); oscGain.connect(offlineCtx.destination);
+                osc.frequency.setValueAtTime(180, time);
+                oscGain.gain.setValueAtTime(0.4, time);
+                oscGain.gain.exponentialRampToValueAtTime(0.01, time + 0.1);
+                osc.start(time); osc.stop(time + 0.1);
+            }
+            function addHat(time, isOpen) {
+                const noiseSrc = offlineCtx.createBufferSource();
+                noiseSrc.buffer = noiseBuffer;
+                const filter = offlineCtx.createBiquadFilter();
+                filter.type = 'highpass'; filter.frequency.value = 6000;
+                const gain = offlineCtx.createGain();
+                noiseSrc.connect(filter); filter.connect(gain); gain.connect(offlineCtx.destination);
+                gain.gain.setValueAtTime(0.15, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + (isOpen ? 0.3 : 0.05));
+                noiseSrc.start(time);
+            }
+            function addBass(time, noteFreq, duration) {
+                const osc = offlineCtx.createOscillator();
+                const filter = offlineCtx.createBiquadFilter();
+                const gain = offlineCtx.createGain();
+                osc.type = 'triangle';
+                filter.type = 'lowpass'; filter.frequency.value = 250;
+                osc.connect(filter); filter.connect(gain); gain.connect(offlineCtx.destination);
+                osc.frequency.value = noteFreq;
+                gain.gain.setValueAtTime(0, time);
+                gain.gain.linearRampToValueAtTime(0.4, time + 0.1);
+                gain.gain.setValueAtTime(0.4, time + duration - 0.1);
+                gain.gain.linearRampToValueAtTime(0, time + duration);
+                osc.start(time); osc.stop(time + duration);
+            }
+
+            const step = (60 / bpm) / 4;
+            addKick(0); addKick(2.5 * step); addKick(6.5 * step); addKick(10 * step);
+            addSnare(4 * step); addSnare(12 * step);
+            for (let i = 0; i < 16; i += 2) { addHat(i * step, i === 14); }
+            addBass(0, 65.41, 3 * step);
+            addBass(8 * step, 77.78, 1.5 * step);
+            addBass(10 * step, 87.31, 1.5 * step);
+            addBass(12 * step, 65.41, 4 * step);
+
+            return await offlineCtx.startRendering();
+        }
+
+        async function initAudioSystem() {
+            if (isAudioInitialized) return;
+            
+            document.getElementById('levelButtons').classList.add('hidden');
+            document.getElementById('loadingUI').classList.remove('hidden');
+            document.getElementById('loadingUI').classList.add('flex');
+
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // プレイヤーの入力音
+                toneGain = audioCtx.createGain();
+                toneGain.gain.value = 0;
+                toneGain.connect(audioCtx.destination);
+                toneOsc = audioCtx.createOscillator();
+                toneOsc.type = 'sine';
+                toneOsc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                toneOsc.connect(toneGain);
+                toneOsc.start();
+
+                // 敵の出題音
+                enemyToneGain = audioCtx.createGain();
+                enemyToneGain.gain.value = 0;
+                enemyToneGain.connect(audioCtx.destination);
+                enemyToneOsc = audioCtx.createOscillator();
+                enemyToneOsc.type = 'sine';
+                enemyToneOsc.frequency.setValueAtTime(750, audioCtx.currentTime);
+                enemyToneOsc.connect(enemyToneGain);
+                enemyToneOsc.start();
+
+                // BGM
+                const bgmBuffer = await createBGMBuffer(audioCtx);
+                bgmGainNode = audioCtx.createGain();
+                bgmGainNode.gain.value = isBgmOn ? 0.12 : 0;
+                bgmGainNode.connect(audioCtx.destination);
+                
+                bgmSource = audioCtx.createBufferSource();
+                bgmSource.buffer = bgmBuffer;
+                bgmSource.loop = true;
+                bgmSource.connect(bgmGainNode);
+                bgmSource.start();
+
+                isAudioInitialized = true;
+            } catch (e) {
+                console.error("Audio init failed:", e);
+            }
+        }
+
+        function playTone() {
+            if (!audioCtx) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            toneGain.gain.setTargetAtTime(1, audioCtx.currentTime, 0.015);
+        }
+        function stopTone() {
+            if (!audioCtx) return;
+            toneGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
+        }
+
+        // リスニングモード用の自動再生
+        let isPlayingSignal = false;
+        function playCurrentSignal() {
+            if (!audioCtx || gameMode !== 'listening') return;
+            if (isPlayingSignal) return;
+            
+            const signal = morseMap[currentTarget];
+            if (!signal) return;
+            
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            isPlayingSignal = true;
+            const dotDuration = 0.08; 
+            const dashDuration = dotDuration * 3;
+            const pauseDuration = dotDuration;
+            
+            let startTime = audioCtx.currentTime + 0.1;
+            
+            for (let i = 0; i < signal.length; i++) {
+                let char = signal[i];
+                let duration = (char === '.') ? dotDuration : dashDuration;
+                
+                enemyToneGain.gain.setValueAtTime(0, startTime);
+                enemyToneGain.gain.linearRampToValueAtTime(1, startTime + 0.015);
+                enemyToneGain.gain.setValueAtTime(1, startTime + duration - 0.015);
+                enemyToneGain.gain.linearRampToValueAtTime(0, startTime + duration);
+                
+                startTime += duration + pauseDuration;
+            }
+            
+            setTimeout(() => {
+                isPlayingSignal = false;
+            }, (startTime - audioCtx.currentTime) * 1000 + 100);
+        }
+
+        document.getElementById('targetCharContainer').addEventListener('click', () => {
+            if (isGameStarted && gameMode === 'listening' && isEnemyAlive) playCurrentSignal();
+        });
+
+        const bgmBtn = document.getElementById('bgmBtn');
+        bgmBtn.addEventListener('click', () => {
+            isBgmOn = !isBgmOn;
+            if (isBgmOn) {
+                bgmBtn.textContent = '🎵';
+                bgmBtn.classList.replace('bg-gray-300', 'bg-green-400');
+                if (bgmGainNode) bgmGainNode.gain.setTargetAtTime(0.12, audioCtx.currentTime, 0.1);
+            } else {
+                bgmBtn.textContent = '🔇';
+                bgmBtn.classList.replace('bg-green-400', 'bg-gray-300');
+                if (bgmGainNode) bgmGainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+            }
+        });
+
+        // --- 敵のSVG定義 ---
+        const enemies = [
+            // Boombox Bot
+            `<svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                <path d="M 30 30 L 30 15 L 70 15 L 70 30" fill="none" stroke="#111827" stroke-width="6" stroke-linejoin="round"/>
+                <rect x="15" y="30" width="70" height="50" rx="8" fill="#eab308" stroke="#111827" stroke-width="5" />
+                <circle cx="35" cy="55" r="12" fill="#111827" /><circle cx="65" cy="55" r="12" fill="#111827" />
+                <circle cx="35" cy="55" r="4" fill="#fbbf24" /><circle cx="65" cy="55" r="4" fill="#fbbf24" />
+                <rect x="40" y="35" width="20" height="8" rx="2" fill="#111827" />
+                <rect x="30" y="80" width="10" height="15" rx="5" fill="#111827" />
+                <rect x="60" y="80" width="10" height="15" rx="5" fill="#111827" />
+            </svg>`,
+            // Spray Can Ghost
+            `<svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                <path d="M 30 90 L 30 40 C 30 20, 70 20, 70 40 L 70 90 Q 50 100 30 90 Z" fill="#22c55e" stroke="#111827" stroke-width="5" stroke-linejoin="round"/>
+                <rect x="40" y="10" width="20" height="15" fill="#d1d5db" stroke="#111827" stroke-width="5" />
+                <circle cx="50" cy="5" r="5" fill="#ef4444" stroke="#111827" stroke-width="3" />
+                <path d="M 40 45 Q 45 40 50 45" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round"/>
+                <path d="M 60 45 Q 65 40 70 45" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round"/>
+                <path d="M 45 60 C 45 70, 55 70, 55 60 Z" fill="#111827" />
+            </svg>`,
+            // Graffiti Slime
+            `<svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                <path d="M 20 80 C 10 80, 10 50, 30 40 C 40 20, 60 20, 70 40 C 90 50, 90 80, 80 80 C 80 95, 20 95, 20 80 Z" fill="#a855f7" stroke="#111827" stroke-width="5" stroke-linejoin="round"/>
+                <path d="M 30 80 L 30 95 A 5 5 0 0 0 40 95 L 40 85" fill="#a855f7" stroke="#111827" stroke-width="4" stroke-linejoin="round"/>
+                <path d="M 60 85 L 60 100 A 5 5 0 0 0 70 100 L 70 80" fill="#a855f7" stroke="#111827" stroke-width="4" stroke-linejoin="round"/>
+                <circle cx="40" cy="50" r="8" fill="#fff" stroke="#111827" stroke-width="3" />
+                <circle cx="42" cy="50" r="3" fill="#111827" />
+                <circle cx="65" cy="45" r="6" fill="#fff" stroke="#111827" stroke-width="3" />
+                <circle cx="65" cy="45" r="2" fill="#111827" />
+                <path d="M 45 65 Q 55 75 65 65" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round"/>
+            </svg>`
+        ];
+
+        // --- モールス信号・問題リスト ---
+        const morseMap = {
+            'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.', 'G': '--.', 'H': '....', 'I': '..', 'J': '.---', 'K': '-.-', 'L': '.-..', 'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.', 'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-', 'Y': '-.--', 'Z': '--..',
+            '1': '.----', '2': '..---', '3': '...--', '4': '....-', '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.', '0': '-----', '?': '..--..', '!': '-.-.--'
+        };
+        const charList = Object.keys(morseMap);
+
+        // ボキャブラリー（単語：100個）
+        const wordList = [
+            { text: 'NEKO', jp: 'ねこ' }, { text: 'INU', jp: 'いぬ' }, { text: 'USAGI', jp: 'うさぎ' }, 
+            { text: 'KUMA', jp: 'くま' }, { text: 'TORI', jp: 'とり' }, { text: 'SAKANA', jp: 'さかな' }, 
+            { text: 'SARU', jp: 'さる' }, { text: 'KITSUNE', jp: 'きつね' }, { text: 'TANUKI', jp: 'たぬき' }, 
+            { text: 'KAERU', jp: 'かえる' }, { text: 'UMA', jp: 'うま' }, { text: 'USHI', jp: 'うし' }, 
+            { text: 'BUTA', jp: 'ぶた' }, { text: 'NIWATORI', jp: 'にわとり' }, { text: 'HEBI', jp: 'へび' }, 
+            { text: 'KUMO', jp: 'くも' }, { text: 'SUSHI', jp: 'すし' }, { text: 'RAMEN', jp: 'らーめん' }, 
+            { text: 'UDON', jp: 'うどん' }, { text: 'SOBA', jp: 'そば' }, { text: 'TEMPURA', jp: 'てんぷら' }, 
+            { text: 'ONIGIRI', jp: 'おにぎり' }, { text: 'BENTO', jp: 'べんとう' }, { text: 'YAKITORI', jp: 'やきとり' }, 
+            { text: 'MOCHI', jp: 'もち' }, { text: 'MATCHA', jp: 'まっちゃ' }, { text: 'SAKE', jp: 'さけ' }, 
+            { text: 'NATTO', jp: 'なっとう' }, { text: 'SUKIYAKI', jp: 'すきやき' }, { text: 'TONKATSU', jp: 'とんかつ' }, 
+            { text: 'OKONOMIYAKI', jp: 'おこのみやき' }, { text: 'TAKOYAKI', jp: 'たこやき' }, { text: 'YAKISOBA', jp: 'やきそば' }, 
+            { text: 'GYOZA', jp: 'ぎょうざ' }, { text: 'TAMAGO', jp: 'たまご' }, { text: 'TOFU', jp: 'とうふ' }, 
+            { text: 'MISOSHIRU', jp: 'みそしる' }, { text: 'YAKINIKU', jp: 'やきにく' }, { text: 'SAKURA', jp: 'さくら' }, 
+            { text: 'MATSURI', jp: 'まつり' }, { text: 'HANABI', jp: 'はなび' }, { text: 'HARU', jp: 'はる' }, 
+            { text: 'NATSU', jp: 'なつ' }, { text: 'AKI', jp: 'あき' }, { text: 'FUYU', jp: 'ふゆ' }, 
+            { text: 'YAMA', jp: 'やま' }, { text: 'KAWA', jp: 'かわ' }, { text: 'UMI', jp: 'うみ' }, 
+            { text: 'SORA', jp: 'そら' }, { text: 'HOSHI', jp: 'ほし' }, { text: 'TSUKI', jp: 'つき' }, 
+            { text: 'TAIYOU', jp: 'たいよう' }, { text: 'AME', jp: 'あめ' }, { text: 'YUKI', jp: 'ゆき' }, 
+            { text: 'KAZE', jp: 'かぜ' }, { text: 'HA', jp: 'はっぱ' }, { text: 'MORI', jp: 'もり' }, 
+            { text: 'HAYASHI', jp: 'はやし' }, { text: 'TSUCHI', jp: 'つち' }, { text: 'ISHI', jp: 'いし' }, 
+            { text: 'KIMONO', jp: 'きもの' }, { text: 'NINJA', jp: 'にんじゃ' }, { text: 'SAMURAI', jp: 'さむらい' }, 
+            { text: 'ORIGAMI', jp: 'おりがみ' }, { text: 'KARAOKE', jp: 'からおけ' }, { text: 'KABUKI', jp: 'かぶき' }, 
+            { text: 'GEISHA', jp: 'げいしゃ' }, { text: 'SUMO', jp: 'すもう' }, { text: 'JUDO', jp: 'じゅうどう' }, 
+            { text: 'KENDO', jp: 'けんどう' }, { text: 'KARATE', jp: 'からて' }, { text: 'TOKYO', jp: 'とうきょう' }, 
+            { text: 'OSAKA', jp: 'おおさか' }, { text: 'KYOTO', jp: 'きょうと' }, { text: 'SHIBUYA', jp: 'しぶや' }, 
+            { text: 'HARAJUKU', jp: 'はらじゅく' }, { text: 'AKIHABARA', jp: 'あきはばら' }, { text: 'SHINJUKU', jp: 'しんじゅく' }, 
+            { text: 'JINJA', jp: 'じんじゃ' }, { text: 'TERA', jp: 'てら' }, { text: 'SHIRO', jp: 'しろ' }, 
+            { text: 'KAWAII', jp: 'かわいい' }, { text: 'KAKKOII', jp: 'かっこいい' }, { text: 'OISHII', jp: 'おいしい' }, 
+            { text: 'TANOSHII', jp: 'たのしい' }, { text: 'URESHII', jp: 'うれしい' }, { text: 'KANASHII', jp: 'かなしい' }, 
+            { text: 'SABISHII', jp: 'さびしい' }, { text: 'NEMUI', jp: 'ねむい' }, { text: 'ITAI', jp: 'いたい' }, 
+            { text: 'HAYAI', jp: 'はやい' }, { text: 'OSOI', jp: 'おそい' }, { text: 'TAKAI', jp: 'たかい' }, 
+            { text: 'YASUI', jp: 'やすい' }, { text: 'ATSUI', jp: 'あつい' }, { text: 'SAMUI', jp: 'さむい' }, 
+            { text: 'TSUMETAI', jp: 'つめたい' }, { text: 'ATATAKAI', jp: 'あたたかい' }, { text: 'ATARASHII', jp: 'あたらしい' }, 
+            { text: 'FURUI', jp: 'ふるい' }, { text: 'OKII', jp: 'おおきい' }
+        ];
+
+        // ボキャブラリー（文章：60個）
+        const sentenceList = [
+            { text: 'ARIGATOU GOZAIMASU', jp: 'ありがとうございます' },
+            { text: 'OHAYOU GOZAIMASU', jp: 'おはようございます' },
+            { text: 'KONNICHIWA', jp: 'こんにちは' },
+            { text: 'KONBANWA', jp: 'こんばんは' },
+            { text: 'OYASUMINASAI', jp: 'おやすみなさい' },
+            { text: 'SAYOUNARA', jp: 'さようなら' },
+            { text: 'MATA ASHITA', jp: 'またあした' },
+            { text: 'GENKI DESUKA?', jp: 'げんきですか？' },
+            { text: 'HAI GENKI DESU', jp: 'はい、げんきです' },
+            { text: 'YOROSHIKU ONEGAISHIMASU', jp: 'よろしく おねがいします' },
+            { text: 'GOMENNASAI', jp: 'ごめんなさい' },
+            { text: 'SUMIMASEN', jp: 'すみません' },
+            { text: 'ITADAKIMASU', jp: 'いただきます' },
+            { text: 'GOCHISOUSAMADESHITA', jp: 'ごちそうさまでした' },
+            { text: 'ITTEKIMASU', jp: 'いってきます' },
+            { text: 'ITTERASSHAI', jp: 'いってらっしゃい' },
+            { text: 'TADAIMA', jp: 'ただいま' },
+            { text: 'OKAERINASAI', jp: 'おかえりなさい' },
+            { text: 'OISHII DESU', jp: 'おいしいです' },
+            { text: 'ONAKA GA SUITA', jp: 'おなかが すいた' },
+            { text: 'NODO GA KAWAITA', jp: 'のどが かわいた' },
+            { text: 'NEMUI DESU', jp: 'ねむいです' },
+            { text: 'TSUKAREMASHITA', jp: 'つかれました' },
+            { text: 'TANOSHII DESU', jp: 'たのしいです' },
+            { text: 'GAMBARIMASU', jp: 'がんばります' },
+            { text: 'YOKU DEKIMASHITA', jp: 'よく できました' },
+            { text: 'SUGOI DESUNE', jp: 'すごいですね' },
+            { text: 'SASUGA DESU', jp: 'さすがです' },
+            { text: 'KAKKOII DESUNE', jp: 'かっこいいですね' },
+            { text: 'KAWAII DESUNE', jp: 'かわいいですね' },
+            { text: 'ASHITA WA HARE DESU', jp: 'あしたは はれです' },
+            { text: 'KYOU WA AME DESU', jp: 'きょうは あめです' },
+            { text: 'YUKI GA FUTTEIRU', jp: 'ゆきが ふっている' },
+            { text: 'KAZE GA TSUYOI', jp: 'かぜが つよい' },
+            { text: 'SAMUI DESUNE', jp: 'さむいですね' },
+            { text: 'ATSUI DESUNE', jp: 'あついですね' },
+            { text: 'DOKO NI IKU NO?', jp: 'どこに いくの？' },
+            { text: 'NANI WO SHITEIRU NO?', jp: 'なにを しているの？' },
+            { text: 'IMA NANJI DESUKA?', jp: 'いま なんじですか？' },
+            { text: 'KORE WA NAN DESUKA?', jp: 'これは なんですか？' },
+            { text: 'SORE WA WATASHI NO DESU', jp: 'それは わたしの です' },
+            { text: 'ISSYONI ASOBOU', jp: 'いっしょに あそぼう' },
+            { text: 'HON WO YOMIMASU', jp: 'ほんを よみます' },
+            { text: 'ONGAKU WO KIKIMASU', jp: 'おんがくを ききます' },
+            { text: 'EIGA WO MIMASU', jp: 'えいがを みます' },
+            { text: 'SANPO NI IKIMASU', jp: 'さんぽに いきます' },
+            { text: 'KAIMONO NI IKIMASU', jp: 'かいものに いきます' },
+            { text: 'RYOKOU GA SUKI DESU', jp: 'りょこうが すきです' },
+            { text: 'NIPPON GA SUKI DESU', jp: 'にっぽんが すきです' },
+            { text: 'NIHONGO GA WAKARIMASU', jp: 'にほんごが わかります' },
+            { text: 'MOU ICHIDO ITTE KUDASAI', jp: 'もういちど いってください' },
+            { text: 'YUKKURI HANASHITE KUDASAI', jp: 'ゆっくり はなして ください' },
+            { text: 'TASUKETE KUDASAI', jp: 'たすけて ください' },
+            { text: 'KI WO TSUKETE KUDASAI', jp: 'きを つけて ください' },
+            { text: 'ODAIJINI', jp: 'おだいじに' },
+            { text: 'YATTA! SEIKAI DESU', jp: 'やった！ せいかいです' },
+            { text: 'ZANNEN! MACHIGAI DESU', jp: 'ざんねん！ まちがいです' },
+            { text: 'MOU SUKOSHI DESU', jp: 'もう すこしです' },
+            { text: 'SAIGO MADE GAMBATTE', jp: 'さいごまで がんばって' },
+            { text: 'TAIHEN YOKU DEKIMASHITA', jp: 'たいへん よく できました' }
+        ];
+
+        // --- ゲーム状態 ---
+        let isGameStarted = false;
+        let gameMode = 'endless'; // 'endless', 'timeattack', 'listening'
+        let currentLevel = 1;
+        
+        let score = 0, combo = 0, maxCombo = 0;
+        let currentQuestion = null;
+        let currentWordIndex = 0;
+        let currentTarget = '', currentInput = '';
+        
+        let isPressed = false, pressStartTime = 0;
+        let isEnemyAlive = true;
+        let isInputLocked = false; 
+        let animationFrameId = null;
+        let isDashMorphed = false;
+        let gaugeContainer = null, gaugeCircle = null, gaugeShape = null;
+        
+        let timeLeft = 60;
+        let timerInterval = null;
+
+        const DASH_THRESHOLD = 200; 
+
+        // --- DOM ---
+        const displayArea = document.getElementById('displayArea');
+        const targetCharEl = document.getElementById('targetChar');
+        const wordDisplayContainer = document.getElementById('wordDisplayContainer');
+        const targetJpEl = document.getElementById('targetJp');
+        const targetWordEl = document.getElementById('targetWord');
+        const hintSignalEl = document.getElementById('hintSignal');
+        const userInputEl = document.getElementById('userInput');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const tapBtn = document.getElementById('tapBtn');
+        const comboDisplay = document.getElementById('comboDisplay');
+        const comboCount = document.getElementById('comboCount');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const playerChar = document.getElementById('playerChar');
+        const enemyContainer = document.getElementById('enemyContainer');
+        const enemySvg = document.getElementById('enemySvg');
+        const projectileContainer = document.getElementById('projectileContainer');
+        
+        const timeContainer = document.getElementById('timeContainer');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const resultOverlay = document.getElementById('resultOverlay');
+
+        // --- ゲーム進行・描画 ---
+        function renderSignal(signalString, container) {
+            container.innerHTML = '';
+            for (let char of signalString) {
+                const span = document.createElement('span');
+                span.className = char === '.' ? 'signal-dot' : 'signal-dash';
+                container.appendChild(span);
+            }
+        }
+
+        function spawnEnemy() {
+            isEnemyAlive = true;
+            enemySvg.innerHTML = enemies[Math.floor(Math.random() * enemies.length)];
+            enemyContainer.classList.remove('animate-defeat', 'hidden', 'animate-spawn');
+            void enemyContainer.offsetWidth;
+            enemyContainer.classList.add('animate-spawn');
+        }
+
+        function setNextQuestion() {
+            if (!isGameStarted) return;
+            if (currentLevel === 1) {
+                currentQuestion = { text: charList[Math.floor(Math.random() * charList.length)], jp: '' };
+                wordDisplayContainer.classList.add('hidden');
+            } else {
+                currentQuestion = currentLevel === 2 ? 
+                    wordList[Math.floor(Math.random() * wordList.length)] : 
+                    sentenceList[Math.floor(Math.random() * sentenceList.length)];
+                wordDisplayContainer.classList.remove('hidden');
+            }
+            currentWordIndex = 0;
+            displayArea.classList.remove('bg-red-100');
+            updateTargetUI();
+        }
+
+        function updateTargetUI() {
+            if (!isGameStarted) return;
+            while (currentWordIndex < currentQuestion.text.length && currentQuestion.text[currentWordIndex] === ' ') currentWordIndex++;
+            if (currentWordIndex >= currentQuestion.text.length) { spawnEnemy(); setNextQuestion(); return; }
+
+            currentTarget = currentQuestion.text[currentWordIndex];
+            currentInput = '';
+            
+            if (currentLevel > 1) {
+                if (gameMode === 'listening') {
+                    targetJpEl.classList.add('hidden');
+                } else {
+                    targetJpEl.textContent = currentQuestion.jp;
+                    targetJpEl.classList.remove('hidden');
+                }
+
+                let wordHtml = '';
+                for(let i=0; i<currentQuestion.text.length; i++) {
+                    let char = currentQuestion.text[i];
+                    // リスニングモードの場合、未入力の文字は「？」で隠す
+                    let displayChar = (gameMode === 'listening' && i >= currentWordIndex && char !== ' ') ? '?' : char;
+
+                    if (char === ' ') wordHtml += '<span class="mx-1"> </span>';
+                    else if (i < currentWordIndex) wordHtml += `<span class="text-pink-500">${displayChar}</span>`;
+                    else if (i === currentWordIndex) wordHtml += `<span class="text-gray-900 border-b-2 border-gray-900">${displayChar}</span>`;
+                    else wordHtml += `<span class="text-gray-300">${displayChar}</span>`;
+                }
+                targetWordEl.innerHTML = wordHtml;
+            }
+
+            // メイン文字の更新
+            targetCharEl.textContent = (gameMode === 'listening') ? '?' : currentTarget;
+            targetCharEl.classList.remove('animate-pop-in');
+            void targetCharEl.offsetWidth; 
+            targetCharEl.classList.add('animate-pop-in');
+            
+            // リスニングモード用の表示と自動再生
+            if (gameMode === 'listening') {
+                document.getElementById('replayBadge').classList.remove('hidden');
+                setTimeout(() => { if (isGameStarted) playCurrentSignal(); }, 300);
+            } else {
+                document.getElementById('replayBadge').classList.add('hidden');
+            }
+
+            hintSignalEl.innerHTML = ''; 
+            updateUserInputUI();
+        }
+
+        function updateUserInputUI() {
+            userInputEl.innerHTML = '';
+            if (currentInput === '') {
+                const span = document.createElement('span');
+                span.className = 'text-gray-400 font-bold';
+                span.textContent = 'Waiting...';
+                span.id = 'waitingText';
+                userInputEl.appendChild(span);
+            } else {
+                for (let char of currentInput) {
+                    const span = document.createElement('span');
+                    span.className = char === '.' ? 'signal-dot' : 'signal-dash';
+                    userInputEl.appendChild(span);
+                }
+            }
+        }
+
+        // --- タイマー処理 ---
+        function startTimer() {
+            if (currentLevel === 1) timeLeft = 30;
+            else if (currentLevel === 2) timeLeft = 60;
+            else timeLeft = 90;
+
+            timeDisplay.textContent = timeLeft;
+            timeDisplay.classList.remove('text-red-500');
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+                if (timeLeft <= 0) endGame();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        }
+
+        function updateTimerDisplay() {
+            timeDisplay.textContent = timeLeft;
+            if (timeLeft <= 10) timeDisplay.classList.add('text-red-500');
+            else timeDisplay.classList.remove('text-red-500');
+        }
+
+        function showTimeEffect(text, type) {
+            if (gameMode !== 'timeattack') return;
+            const effect = document.createElement('div');
+            effect.textContent = text;
+            const colorClass = type === 'plus' ? 'text-green-500' : 'text-red-500';
+            effect.className = `absolute top-12 right-6 text-3xl font-black ${colorClass} text-stroke z-50 animate-time-effect pointer-events-none`;
+            document.body.appendChild(effect);
+            setTimeout(() => effect.remove(), 800);
+        }
+
+        function endGame() {
+            isGameStarted = false;
+            stopTimer();
+            stopTone(); stopGauge();
+            
+            document.getElementById('resultScore').textContent = score;
+            document.getElementById('resultCombo').textContent = maxCombo;
+            resultOverlay.style.display = 'flex';
+        }
+
+        // --- アニメーション ---
+        function triggerAttack() {
+            if(!isGameStarted) return;
+            playerChar.classList.remove('animate-attack');
+            void playerChar.offsetWidth;
+            playerChar.classList.add('animate-attack');
+
+            const wave = document.createElement('div');
+            wave.className = 'absolute top-0 left-0 w-8 h-8 rounded-full border-4 border-cyan-400 opacity-0 z-30';
+            wave.style.animation = 'shootWave 0.25s linear forwards';
+            projectileContainer.appendChild(wave);
+
+            setTimeout(() => {
+                wave.remove();
+                if (isEnemyAlive && isGameStarted) {
+                    enemyContainer.classList.remove('animate-damage');
+                    void enemyContainer.offsetWidth;
+                    enemyContainer.classList.add('animate-damage');
+                }
+            }, 200);
+        }
+
+        function triggerEnemyAttack() {
+            if(!isGameStarted || !isEnemyAlive) return;
+            
+            enemyContainer.classList.remove('animate-enemy-attack');
+            void enemyContainer.offsetWidth;
+            enemyContainer.classList.add('animate-enemy-attack');
+
+            setTimeout(() => {
+                if(isGameStarted) {
+                    playerChar.classList.remove('animate-player-damage');
+                    void playerChar.offsetWidth;
+                    playerChar.classList.add('animate-player-damage');
+
+                    const effect = document.createElement('div');
+                    effect.className = 'absolute bottom-16 left-8 sm:bottom-20 sm:left-16 w-24 h-24 sm:w-32 sm:h-32 flex items-center justify-center z-40 pointer-events-none animate-bam';
+                    effect.innerHTML = `
+                        <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full text-red-500 fill-current drop-shadow-md">
+                            <path d="M50,5 L65,35 L95,25 L75,50 L95,75 L65,65 L50,95 L35,65 L5,75 L25,50 L5,25 L35,35 Z" stroke="#111827" stroke-width="4" stroke-linejoin="round"/>
+                        </svg>
+                        <span class="relative z-10 text-2xl sm:text-3xl font-black text-white text-stroke transform -rotate-12 mt-1 sm:mt-2 ml-1">BAM!</span>
+                    `;
+                    document.getElementById('displayArea').appendChild(effect);
+                    
+                    setTimeout(() => effect.remove(), 400);
+                }
+            }, 300);
+        }
+
+        function triggerDefeat() {
+            if(!isGameStarted) return;
+            isEnemyAlive = false;
+            setTimeout(() => {
+                enemyContainer.classList.remove('animate-spawn', 'animate-damage', 'animate-enemy-attack');
+                void enemyContainer.offsetWidth;
+                enemyContainer.classList.add('animate-defeat');
+            }, 100);
+        }
+
+        function startGauge() {
+            const waitText = document.getElementById('waitingText');
+            if(waitText) waitText.remove();
+
+            gaugeContainer = document.createElement('div');
+            gaugeContainer.className = 'relative inline-flex items-center justify-center w-12 h-12 ml-1';
+            gaugeContainer.innerHTML = `
+                <svg class="absolute inset-0 w-full h-full transform -rotate-90 overflow-visible" viewBox="0 0 32 32">
+                    <circle cx="16" cy="16" r="14" fill="none" stroke="#d1d5db" stroke-width="4"></circle>
+                    <circle id="gaugeCircle" cx="16" cy="16" r="14" fill="none" stroke="#ec4899" stroke-width="4" stroke-dasharray="88" stroke-dashoffset="88" stroke-linecap="round" class="transition-colors duration-150"></circle>
+                </svg>
+                <span id="gaugeShape" class="signal-dot z-10 transition-colors duration-150"></span>
+            `;
+            userInputEl.appendChild(gaugeContainer);
+            gaugeCircle = document.getElementById('gaugeCircle');
+            gaugeShape = document.getElementById('gaugeShape');
+            updateGauge();
+        }
+
+        function updateGauge() {
+            if (!isPressed || !isGameStarted) return;
+            const elapsed = Date.now() - pressStartTime;
+            let progress = Math.min(elapsed / DASH_THRESHOLD, 1);
+            if (gaugeCircle) gaugeCircle.style.strokeDashoffset = 88 - (progress * 88);
+            
+            if (elapsed >= DASH_THRESHOLD && !isDashMorphed) {
+                isDashMorphed = true;
+                gaugeShape.classList.remove('signal-dot');
+                gaugeShape.classList.add('signal-dash', 'animate-morph');
+                gaugeCircle.setAttribute('stroke', '#22d3ee'); 
+                tapBtn.classList.remove('bg-pink-400');
+                tapBtn.classList.add('bg-cyan-400');
+            }
+            animationFrameId = requestAnimationFrame(updateGauge);
+        }
+
+        function stopGauge() {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (gaugeContainer && gaugeContainer.parentNode) gaugeContainer.parentNode.removeChild(gaugeContainer);
+            tapBtn.classList.remove('bg-cyan-400');
+        }
+
+        // --- 判定ロジック ---
+        function handleInput(type) { 
+            currentInput += type;
+            updateUserInputUI();
+            if (!morseMap[currentTarget].startsWith(currentInput)) { handleFail(); return; }
+            if (currentInput === morseMap[currentTarget]) { handleSuccess(); }
+        }
+
+        function handleSuccess() {
+            combo++;
+            if (combo > maxCombo) maxCombo = combo;
+            score += 10 + (combo * 2);
+            scoreDisplay.textContent = score;
+
+            comboCount.textContent = combo;
+            comboDisplay.classList.remove('opacity-0', 'animate-pop-in');
+            void comboDisplay.offsetWidth;
+            comboDisplay.classList.add('animate-pop-in');
+
+            triggerAttack();
+            currentWordIndex++;
+            
+            let tempIndex = currentWordIndex;
+            while(tempIndex < currentQuestion.text.length && currentQuestion.text[tempIndex] === ' ') tempIndex++;
+            
+            if (tempIndex >= currentQuestion.text.length) {
+                triggerDefeat();
+
+                // リスニングモードで正解を明かす
+                if (gameMode === 'listening') {
+                    targetCharEl.textContent = currentTarget;
+                    if (currentLevel > 1) {
+                        targetJpEl.textContent = currentQuestion.jp;
+                        targetJpEl.classList.remove('hidden');
+                        let wordHtml = '';
+                        for(let i=0; i<currentQuestion.text.length; i++) {
+                            let char = currentQuestion.text[i];
+                            if (char === ' ') wordHtml += '<span class="mx-1"> </span>';
+                            else wordHtml += `<span class="text-pink-500">${char}</span>`;
+                        }
+                        targetWordEl.innerHTML = wordHtml;
+                    }
+                }
+
+                if (gameMode === 'timeattack') {
+                    timeLeft += 1;
+                    updateTimerDisplay();
+                    showTimeEffect('+1s', 'plus');
+                }
+
+                setTimeout(() => { 
+                    if(isGameStarted) { spawnEnemy(); setNextQuestion(); }
+                }, 800);
+            } else {
+                if (gameMode === 'listening' && currentLevel === 1) targetCharEl.textContent = currentTarget; // Lv1用
+                if(isGameStarted) { updateTargetUI(); }
+            }
+        }
+
+        function handleFail() {
+            if (isInputLocked) return;
+            isInputLocked = true; 
+            
+            combo = 0;
+            comboDisplay.classList.add('opacity-0');
+            triggerEnemyAttack();
+
+            setTimeout(() => {
+                if(!isGameStarted) return;
+                displayArea.classList.add('bg-red-100', 'animate-shake');
+
+                if (gameMode === 'timeattack') {
+                    timeLeft -= 3;
+                    if (timeLeft < 0) timeLeft = 0;
+                    
+                    showTimeEffect('-3s', 'minus');
+                    timeContainer.classList.add('animate-shake');
+                    setTimeout(() => timeContainer.classList.remove('animate-shake'), 400);
+                    
+                    updateTimerDisplay();
+                    if (timeLeft <= 0) setTimeout(endGame, 500);
+                }
+                
+                setTimeout(() => {
+                    if(isGameStarted) {
+                        displayArea.classList.remove('animate-shake', 'bg-red-100');
+                        currentInput = ''; 
+                        updateUserInputUI();
+                        
+                        // リスニング時はもう一度鳴らす
+                        if (gameMode === 'listening') playCurrentSignal();
+                        isInputLocked = false; 
+                    }
+                }, 400);
+
+            }, 300);
+            
+            renderSignal(morseMap[currentTarget], hintSignalEl);
+            hintSignalEl.classList.remove('animate-pop-in');
+            void hintSignalEl.offsetWidth; 
+            hintSignalEl.classList.add('animate-pop-in');
+        }
+
+        // --- イベント ---
+        function onPressStart(e) {
+            if (!isGameStarted || !isEnemyAlive || isInputLocked) return;
+            if(e) {
+                if (e.type === 'touchstart' && e.cancelable) e.preventDefault();
+                if (e.type === 'keydown') {
+                    if (e.code !== 'Space') return;
+                    if (e.repeat || e.cancelable) { e.preventDefault(); if (e.repeat) return; }
+                }
+            }
+            if (isPressed) return;
+            isPressed = true; isDashMorphed = false; pressStartTime = Date.now();
+            tapBtn.classList.add('is-pressed', 'bg-pink-400');
+            playTone(); startGauge();
+        }
+
+        function onPressEnd(e) {
+            if (!isGameStarted || !isEnemyAlive || isInputLocked) return;
+            if(e && e.type === 'keyup' && e.code !== 'Space') return;
+            if (!isPressed) return;
+            if (e && e.type === 'touchend' && e.cancelable) e.preventDefault();
+
+            isPressed = false;
+            tapBtn.classList.remove('is-pressed', 'bg-pink-400', 'bg-cyan-400');
+            stopTone(); stopGauge();
+
+            if (Date.now() - pressStartTime < DASH_THRESHOLD) handleInput('.'); 
+            else handleInput('-'); 
+        }
+
+        tapBtn.addEventListener('mousedown', onPressStart);
+        tapBtn.addEventListener('touchstart', onPressStart, {passive: false});
+        window.addEventListener('mouseup', onPressEnd);
+        window.addEventListener('touchend', onPressEnd, {passive: false});
+        window.addEventListener('keydown', onPressStart, {passive: false});
+        window.addEventListener('keyup', onPressEnd);
+
+        // --- モード切替UI ---
+        const btnLv1 = document.getElementById('btnLv1');
+        const btnLv2 = document.getElementById('btnLv2');
+        const btnLv3 = document.getElementById('btnLv3');
+
+        function updateModeUI(mode) {
+            gameMode = mode;
+            const activeClass = 'flex-1 py-2 px-1 font-black rounded-lg bg-white pop-shadow border-2 border-gray-900 text-[10px] sm:text-xs transition-all duration-200 leading-tight';
+            const inactiveClass = 'flex-1 py-2 px-1 font-black rounded-lg text-yellow-700 hover:bg-yellow-200 text-[10px] sm:text-xs border-2 border-transparent transition-all duration-200 leading-tight';
+            
+            document.getElementById('modeEndlessBtn').className = mode === 'endless' ? activeClass : inactiveClass;
+            document.getElementById('modeTimeBtn').className = mode === 'timeattack' ? activeClass : inactiveClass;
+            document.getElementById('modeListenBtn').className = mode === 'listening' ? activeClass : inactiveClass;
+
+            if (mode === 'timeattack') {
+                btnLv1.textContent = 'Lv.1 : 1文字 (30sec)';
+                btnLv2.textContent = 'Lv.2 : 単語 (60sec)';
+                btnLv3.textContent = 'Lv.3 : 文章 (90sec)';
+            } else {
+                btnLv1.textContent = 'Lv.1 : 1文字';
+                btnLv2.textContent = 'Lv.2 : 単語';
+                btnLv3.textContent = 'Lv.3 : 文章';
+            }
+        }
+
+        document.getElementById('modeEndlessBtn').addEventListener('click', () => updateModeUI('endless'));
+        document.getElementById('modeTimeBtn').addEventListener('click', () => updateModeUI('timeattack'));
+        document.getElementById('modeListenBtn').addEventListener('click', () => updateModeUI('listening'));
+
+        // --- スタート処理 ---
+        document.querySelectorAll('.level-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                const level = parseInt(e.target.dataset.level);
+                await initAudioSystem();
+                
+                currentLevel = level;
+                score = 0; combo = 0; maxCombo = 0;
+                scoreDisplay.textContent = score;
+                comboDisplay.classList.add('opacity-0');
+                isInputLocked = false;
+                
+                let modeText = 'ENDLESS';
+                if(gameMode === 'timeattack') modeText = 'TIME ATTACK';
+                if(gameMode === 'listening') modeText = 'LISTEN';
+                levelDisplay.textContent = `${modeText} - Lv.${currentLevel}`;
+                
+                document.getElementById('startOverlay').style.display = 'none';
+                document.getElementById('backBtn').classList.remove('hidden');
+                
+                if (gameMode === 'timeattack') {
+                    timeContainer.classList.remove('hidden');
+                    startTimer();
+                } else {
+                    timeContainer.classList.add('hidden');
+                }
+                
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                isGameStarted = true;
+                spawnEnemy();
+                setNextQuestion();
+            });
+        });
+
+        function backToTitle() {
+            isGameStarted = false;
+            stopTone(); stopGauge(); stopTimer();
+            document.getElementById('startOverlay').style.display = 'flex';
+            document.getElementById('resultOverlay').style.display = 'none';
+            
+            document.getElementById('levelButtons').classList.remove('hidden');
+            document.getElementById('loadingUI').classList.add('hidden');
+            document.getElementById('loadingUI').classList.remove('flex');
+            document.getElementById('backBtn').classList.add('hidden');
+            displayArea.classList.remove('bg-red-100', 'bg-green-100');
+        }
+
+        document.getElementById('backBtn').addEventListener('click', (e) => { e.stopPropagation(); backToTitle(); });
+        document.getElementById('resultTitleBtn').addEventListener('click', () => { backToTitle(); });
+
+        // --- モーダル ---
+        const cheatSheet = document.getElementById('cheatSheet');
+        document.getElementById('helpBtn').addEventListener('click', () => {
+            cheatSheet.classList.remove('hidden');
+            setTimeout(() => cheatSheet.classList.remove('opacity-0'), 10);
+        });
+        document.getElementById('closeHelpBtn').addEventListener('click', () => {
+            cheatSheet.classList.add('opacity-0');
+            setTimeout(() => cheatSheet.classList.add('hidden'), 200);
+        });
+
+        // 辞書生成
+        const dictionaryList = document.getElementById('dictionaryList');
+        charList.forEach(char => {
+            const item = document.createElement('div');
+            item.className = 'flex justify-between items-center border-b-2 border-gray-200 py-1';
+            const charSpan = document.createElement('span');
+            charSpan.className = 'text-xl font-black w-8'; charSpan.textContent = char;
+            const signalDiv = document.createElement('div');
+            signalDiv.className = 'flex flex-1 items-center justify-end';
+            renderSignal(morseMap[char], signalDiv);
+            Array.from(signalDiv.children).forEach(child => { child.style.transform = 'scale(0.6)'; child.style.margin = '0 -2px'; });
+            item.appendChild(charSpan); item.appendChild(signalDiv);
+            dictionaryList.appendChild(item);
+        });
+    </script>
+</body>
+</html>
+
+
